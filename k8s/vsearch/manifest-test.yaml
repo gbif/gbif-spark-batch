@@ -1,0 +1,246 @@
+apiVersion: spark.stackable.tech/v1alpha1
+kind: SparkApplication
+metadata:
+  name: spark-vsearch
+spec:
+  #TODO create a generic spark image?
+  image: docker.gbif.org/spark-generate-maps:1.1.6
+  sparkImage:
+    productVersion: 3.5.1
+    stackableVersion: 24.7.0
+    repo: stackable-docker.gbif.org/stackable
+  mode: cluster
+  mainApplicationFile: hdfs://gbif-hdfs/tmp/gbif-spark-batch-shaded.jar
+  mainClass: org.gbif.vsearch.VsearchJob
+  # Iceberg is bundled in the shaded jar (iceberg.version in pom.xml)
+  vectorAggregatorConfigMapName: gbif-vector-aggregator-discovery
+  s3connection:
+    inline:
+      host: minio.minio-system.svc.cluster.local
+      port: 9000
+      accessStyle: Path
+      credentials:
+        secretClass: gbif-spark-history-test-credentials-class
+  logFileDirectory:
+    s3:
+      prefix: /
+      bucket:
+        inline:
+          bucketName: spark-history-test-bucket
+  #- "hdfs:///tmp/gtdb_ssu_reps_r214.udb"
+  args:
+    - "--target-table"
+    - "iceberg.test.tim_sequence_taxonomy_hits"
+    - "--udb"
+    - "hdfs:///tmp/gbif_dna_taxonomy_annotation.udb"
+    - "--udb-version"
+    - "gbif_dna_taxonomy_annotation-20261202"
+    - "--partitions"
+    - "16"
+    - "--threads"
+    - "16"
+  sparkConf:
+    # Iceberg catalog named "iceberg" (iceberg.test.* tables), backed by the Hive metastore in hive-site.xml
+    "spark.sql.extensions": "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions"
+    "spark.sql.catalog.iceberg": "org.apache.iceberg.spark.SparkCatalog"
+    "spark.sql.catalog.iceberg.type": "hive"
+    "spark.driver.extraJavaOptions": "-XX:+UseG1GC -XX:InitiatingHeapOccupancyPercent=35"
+    "spark.executor.extraJavaOptions": "-XX:+UseG1GC -XX:InitiatingHeapOccupancyPercent=35"
+    "spark.shuffle.readHostLocalDisk": "true"
+    "spark.shuffle.file.buffer": "1MB"
+    "spark.shuffle.spill.diskWriteBufferSize": "1MB"
+    "spark.shuffle.unsafe.file.output.buffer": "1MB"
+    "spark.shuffle.io.maxRetries": "15"
+    "spark.shuffle.io.retryWait": "300s"
+    "spark.shuffle.io.connectionTimeout": "600s"
+    "spark.files.fetchTimeout": "300s"
+    "spark.reducer.maxSizeInFlight": "96m"
+    "spark.reducer.maxBlocksInFlightPerAddress": "30"
+    "spark.jars.ivy": "/tmp"
+    "spark.jars.ivySettings": "/tmp/ivy-settings.xml"
+    "spark.broadcast.compress": "true"
+    "spark.checkpoint.compress": "true"
+    "spark.executor.heartbeatInterval": "30s"
+    "spark.network.timeout": "900s"
+    "spark.rpc.lookupTimeout": "300s"
+    "spark.io.compression.codec": "zstd"
+    "spark.sql.parquet.compression.codec": "zstd"
+    "spark.shuffle.compress": "true"
+    "spark.shuffle.spill.compress": "true"
+    "spark.scheduler.blacklist.timeout": "5m"
+    "spark.rdd.compress": "true"
+    "spark.sql.hive.dropTableInPurge": "true"
+    "spark.driver.extraClassPath": "/etc/hadoop/conf/:/etc/gbif/:/stackable/spark/extra-jars/*:/stackable/spark/jobs/"
+    "spark.executor.extraClassPath": "/etc/hadoop/conf/:/etc/gbif/:/stackable/spark/extra-jars/*:/stackable/spark/jobs/"
+    "spark.kubernetes.scheduler.name": "yunikorn"
+    "spark.kubernetes.executor.label.queue": "root.test.batch"
+    "spark.kubernetes.submit.label.queue": "root.test.batch"
+    "spark.driver.cores": "4"
+    "spark.kubernetes.driver.ownPersistentVolumeClaim": "true"
+    "spark.kubernetes.driver.reusePersistentVolumeClaim": "true"
+    "spark.kubernetes.driver.waitToReusePersistentVolumeClaim": "true"
+    "spark.shuffle.sort.io.plugin.class": "org.apache.spark.shuffle.KubernetesLocalDiskShuffleDataIO"
+    "spark.kubernetes.executor.volumes.persistentVolumeClaim.spark-local-dir-1.options.claimName": "OnDemand"
+    "spark.kubernetes.executor.volumes.persistentVolumeClaim.spark-local-dir-1.options.storageClass": "fast-storage-path"
+    "spark.kubernetes.executor.volumes.persistentVolumeClaim.spark-local-dir-1.options.sizeLimit": "100Gi"
+    "spark.kubernetes.executor.volumes.persistentVolumeClaim.spark-local-dir-1.mount.readOnly": "false"
+    "spark.kubernetes.executor.volumes.persistentVolumeClaim.spark-local-dir-1.mount.path": "/data/spark-1/executor"
+    "spark.local.dir": "/data/spark-1/executor"
+    "spark.executor.memoryOverheadFactor": "0.25"
+
+    "spark.executor.instances": "16"
+    "spark.executor.cores": "16"
+    # 1 CPU per task for ordinary stages; the vsearch stage requests --threads CPUs per task in code
+    "spark.task.cpus": "1"
+    "spark.kubernetes.executor.request.cores": "16"
+    "spark.kubernetes.executor.limit.cores": "16"
+    # Heap: ~1 GB per concurrent task in the non-vsearch stages (spark.task.cpus=1 -> 16 tasks/executor)
+    "spark.executor.memory": "16G"
+    # Native memory for vsearch (~4 GB with the small UDB). Needs ~36G for the full 20 GB UDB,
+    # together with a larger pod memory limit (heap + overhead).
+
+    # small GTDB UDB or full UDB
+    #"spark.executor.memoryOverhead": "10G"
+    "spark.executor.memoryOverhead": "40G"
+    "spark.dynamicAllocation.enabled": "false"
+    "spark.speculation": "false"
+    "spark.task.maxFailures": "2"
+
+    "spark.kubernetes.allocation.batch.size": "8"
+    "spark.kubernetes.scheduler.maxConcurrentPodCreation": "8"
+    "spark.kubernetes.authenticate.driver.serviceAccountName": "cli-account"
+
+
+  volumes:
+    - name: ivy-settings
+      configMap:
+        name: gbif-airflow-ivy
+        items:
+          - key: ivy-settings.xml
+            path: ivy-settings.xml
+    - name: hdfs-env
+      configMap:
+        name: gbif-hdfs
+        items:
+          - key: core-site.xml
+            path: core-site.xml
+          - key: hdfs-site.xml
+            path: hdfs-site.xml
+    - name: hive-env
+      configMap:
+        name: gbif-hive-metastore-custom
+        items:
+          - key: hive-site.xml
+            path: hive-site.xml
+  job:
+    podOverrides:
+      metadata:
+        labels:
+          queue: "root.test.batch"
+          applicationId: spark-vsearch
+    config:
+      volumeMounts:
+        - name: ivy-settings
+          mountPath: /tmp/ivy-settings.xml
+          subPath: ivy-settings.xml
+  driver:
+    podOverrides:
+      metadata:
+        labels:
+          queue: "root.test.batch"
+          applicationId: spark-vsearch
+      spec:
+        initContainers:
+          - name: job
+            resources:
+              limits:
+                cpu: 500m
+                memory: 256Mi
+              requests:
+                cpu: 250m
+                memory: 128Mi
+    config:
+      resources:
+        cpu:
+          min: "1"
+          max: "4"
+        memory:
+          limit: "4Gi"
+      logging:
+        enableVectorAgent: true
+        containers:
+          vector:
+            file:
+              level: "WARN"
+          spark:
+            console:
+              level: "INFO"
+            file:
+              level: "INFO"
+            loggers:
+              ROOT:
+                level: "INFO"
+      volumeMounts:
+        - name: ivy-settings
+          mountPath: /tmp/ivy-settings.xml
+          subPath: ivy-settings.xml
+        - name: hdfs-env
+          mountPath: /etc/hadoop/conf/core-site.xml
+          subPath: core-site.xml
+        - name: hdfs-env
+          mountPath: /etc/hadoop/conf/hdfs-site.xml
+          subPath: hdfs-site.xml
+        - name: hive-env
+          mountPath: /etc/hadoop/conf/hive-site.xml
+          subPath: hive-site.xml
+  executor:
+    podOverrides:
+      metadata:
+        labels:
+          queue: "root.test.batch"
+          applicationId: spark-vsearch
+      spec:
+        initContainers:
+          - name: job
+            resources:
+              limits:
+                cpu: 500m
+                memory: 256Mi
+              requests:
+                cpu: 250m
+                memory: 128Mi
+    replicas: 8
+    config:
+      resources:
+        cpu:
+          min: "2"
+          max: "16"
+        memory:
+          limit: "30Gi"
+      logging:
+        enableVectorAgent: true
+        containers:
+          vector:
+            file:
+              level: "WARN"
+          spark:
+            console:
+              level: "INFO"
+            file:
+              level: "INFO"
+            loggers:
+              ROOT:
+                level: "INFO"
+      volumeMounts:
+        - name: ivy-settings
+          mountPath: /tmp/ivy-settings.xml
+          subPath: ivy-settings.xml
+        - name: hdfs-env
+          mountPath: /etc/hadoop/conf/core-site.xml
+          subPath: core-site.xml
+        - name: hdfs-env
+          mountPath: /etc/hadoop/conf/hdfs-site.xml
+          subPath: hdfs-site.xml
+        - name: hive-env
+          mountPath: /etc/hadoop/conf/hive-site.xml
+          subPath: hive-site.xml

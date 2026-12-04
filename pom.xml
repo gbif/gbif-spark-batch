@@ -84,6 +84,11 @@
     <googleJavaFormat.version>1.17.0</googleJavaFormat.version>
     <maven-plugin-plugin.version>3.9.0</maven-plugin-plugin.version>
     <sonar.skip>true</sonar.skip>
+
+    <!-- vsearch binary bundled in the jar for org.gbif.vsearch.VsearchJob (see README-vsearch.md) -->
+    <vsearch.version>2.32.0</vsearch.version>
+    <vsearch.variant>linux-x86_64-ubi7</vsearch.variant>
+    <vsearch.sha256>68405c1ed7c20ca0dffa7379f36c0af0ca6bad8bdc23f66c5494f4bc2fb690a5</vsearch.sha256>
   </properties>
 
   <dependencies>
@@ -327,6 +332,58 @@
         <configuration>
           <doclint>none</doclint>
         </configuration>
+      </plugin>
+      <!-- Download the vsearch Linux binary and bundle it in the jar at /vsearch/vsearch -->
+      <plugin>
+        <groupId>com.googlecode.maven-download-plugin</groupId>
+        <artifactId>download-maven-plugin</artifactId>
+        <version>1.13.0</version>
+        <executions>
+          <execution>
+            <id>download-vsearch</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>wget</goal>
+            </goals>
+            <configuration>
+              <url>https://github.com/torognes/vsearch/releases/download/v${vsearch.version}/vsearch-${vsearch.version}-${vsearch.variant}.tar.gz</url>
+              <sha256>${vsearch.sha256}</sha256>
+              <unpack>true</unpack>
+              <outputDirectory>${project.build.directory}/vsearch-dist</outputDirectory>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-resources-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>bundle-vsearch</id>
+            <phase>process-resources</phase>
+            <goals>
+              <goal>copy-resources</goal>
+            </goals>
+            <configuration>
+              <outputDirectory>${project.build.outputDirectory}/vsearch</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>${project.build.directory}/vsearch-dist/vsearch-${vsearch.version}-${vsearch.variant}/bin</directory>
+                  <includes>
+                    <include>vsearch</include>
+                  </includes>
+                </resource>
+                <!-- vsearch is dual-licensed GPLv3 / BSD-2-Clause: ship its licence with the binary -->
+                <resource>
+                  <directory>${project.build.directory}/vsearch-dist/vsearch-${vsearch.version}-${vsearch.variant}</directory>
+                  <includes>
+                    <include>LICENSE*.txt</include>
+                  </includes>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
       <!-- Shade the project into an uber jar to send to Spark -->
       <plugin>
