@@ -26,7 +26,7 @@ public final class JobConfig implements Serializable {
       Set.of(
           "--usearch_global", "--db", "--threads", "--userout", "--userfields", "--output_no_hits");
 
-  //BOL dataset
+  // BOL dataset
   static final String DEFAULT_EXCLUDE_DATASETS = "040c5662-da76-4782-a48e-cdea1892d14c";
 
   String sourceTable = "iceberg.test.occurrence_dna_derived_data";
