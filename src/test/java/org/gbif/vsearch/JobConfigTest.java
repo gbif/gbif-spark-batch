@@ -20,6 +20,9 @@ class JobConfigTest {
             });
     assertEquals("iceberg.test.occurrence_dna_derived_data", c.sourceTable);
     assertEquals("gbif_dna_taxonomy_annotation.udb", c.udbVersion);
+    assertEquals(
+        "(datasetKey IS NULL OR datasetKey NOT IN ('040c5662-da76-4782-a48e-cdea1892d14c'))",
+        c.datasetFilterSql());
     assertEquals(16, c.partitions);
     assertEquals(24, c.threads);
     assertEquals(
@@ -79,6 +82,39 @@ class JobConfigTest {
             JobConfig.parse(
                 new String[] {
                   "--target-table", "t", "--udb", "hdfs:///x.udb", "--partitions", "0"
+                }));
+  }
+
+  @Test
+  void excludeDatasets() {
+    JobConfig c =
+        JobConfig.parse(
+            new String[] {
+              "--target-table",
+              "t",
+              "--udb",
+              "hdfs:///x.udb",
+              "--exclude-datasets",
+              " 040c5662-da76-4782-a48e-cdea1892d14c, 50c9509d-22c7-4a22-a47d-8c48425ef4a7 "
+            });
+    assertEquals(
+        "(datasetKey IS NULL OR datasetKey NOT IN ('040c5662-da76-4782-a48e-cdea1892d14c',"
+            + " '50c9509d-22c7-4a22-a47d-8c48425ef4a7'))",
+        c.datasetFilterSql());
+
+    JobConfig none =
+        JobConfig.parse(
+            new String[] {
+              "--target-table", "t", "--udb", "hdfs:///x.udb", "--exclude-datasets", ""
+            });
+    assertEquals("TRUE", none.datasetFilterSql());
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            JobConfig.parse(
+                new String[] {
+                  "--target-table", "t", "--udb", "u", "--exclude-datasets", "x') OR ('1'='1"
                 }));
   }
 }

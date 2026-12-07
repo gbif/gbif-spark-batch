@@ -65,6 +65,7 @@ not, so a partial vsearch run cannot be committed.
 | `--udb` | required, HDFS path to the `.udb` |
 | `--udb-version` | UDB file name. Put a date/version in it: reruns skip sequences already done for this value, so use a new value whenever the UDB, `--vsearch-args` or vsearch version change |
 | `--source-table` | `iceberg.test.occurrence_dna_derived_data` |
+| `--exclude-datasets` | `040c5662-da76-4782-a48e-cdea1892d14c`. Comma separated dataset keys to skip; `""` excludes none. Rows with a null `datasetKey` are always kept |
 | `--partitions` | 16 |
 | `--threads` | 24 |
 | `--vsearch-args` | `--id 0.9 --query_cov 0.5 --n_mismatch --maxaccepts 1000 --maxrejects 1000 --maxhits 100` |

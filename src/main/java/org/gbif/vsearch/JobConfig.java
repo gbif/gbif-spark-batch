@@ -11,6 +11,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Command line configuration, shipped to executors. */
 public final class JobConfig implements Serializable {
@@ -24,7 +26,11 @@ public final class JobConfig implements Serializable {
       Set.of(
           "--usearch_global", "--db", "--threads", "--userout", "--userfields", "--output_no_hits");
 
+  //BOL dataset
+  static final String DEFAULT_EXCLUDE_DATASETS = "040c5662-da76-4782-a48e-cdea1892d14c";
+
   String sourceTable = "iceberg.test.occurrence_dna_derived_data";
+  List<String> excludeDatasets = parseDatasetKeys(DEFAULT_EXCLUDE_DATASETS);
   String targetTable;
   String udbPath;
   String udbVersion;
@@ -54,6 +60,9 @@ public final class JobConfig implements Serializable {
     if (c.partitions < 1 || c.threads < 1) {
       throw new IllegalArgumentException("--partitions and --threads must be at least 1");
     }
+    if (m.containsKey("--exclude-datasets")) {
+      c.excludeDatasets = parseDatasetKeys(m.get("--exclude-datasets"));
+    }
     c.localDir = m.get("--local-dir");
     c.limit = Long.parseLong(m.getOrDefault("--limit", "-1"));
     if (m.containsKey("--vsearch-args")) {
@@ -69,6 +78,7 @@ public final class JobConfig implements Serializable {
     Set<String> known =
         Set.of(
             "--source-table",
+            "--exclude-datasets",
             "--target-table",
             "--udb",
             "--udb-version",
@@ -81,6 +91,33 @@ public final class JobConfig implements Serializable {
       if (!known.contains(k)) throw new IllegalArgumentException("Unknown argument " + k);
     }
     return c;
+  }
+
+  /**
+   * SQL predicate dropping the excluded datasets while keeping rows with no datasetKey, or "TRUE"
+   * when nothing is excluded. Keys are validated as UUIDs, so they are safe to inline.
+   */
+  String datasetFilterSql() {
+    if (excludeDatasets.isEmpty()) return "TRUE";
+    return excludeDatasets.stream()
+        .map(k -> "'" + k + "'")
+        .collect(Collectors.joining(", ", "(datasetKey IS NULL OR datasetKey NOT IN (", "))"));
+  }
+
+  /** Comma separated dataset UUIDs; blank means none. */
+  static List<String> parseDatasetKeys(String s) {
+    if (s == null || s.isBlank()) return Collections.emptyList();
+    List<String> keys = new ArrayList<>();
+    for (String k : s.split(",")) {
+      String t = k.trim();
+      if (t.isEmpty()) continue;
+      try {
+        keys.add(UUID.fromString(t).toString());
+      } catch (IllegalArgumentException e) {
+        throw new IllegalArgumentException("Invalid dataset key in --exclude-datasets: " + t, e);
+      }
+    }
+    return keys;
   }
 
   /** Called on the executor: Spark on K8s sets SPARK_LOCAL_DIRS to the pod's scratch volume(s). */
@@ -107,6 +144,8 @@ public final class JobConfig implements Serializable {
   public String toString() {
     return "JobConfig{source="
         + sourceTable
+        + ", excludeDatasets="
+        + excludeDatasets
         + ", target="
         + targetTable
         + ", udb="
