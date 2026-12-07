@@ -104,9 +104,16 @@ public final class JobConfig implements Serializable {
         .collect(Collectors.joining(", ", "(datasetKey IS NULL OR datasetKey NOT IN (", "))"));
   }
 
-  /** Comma separated dataset UUIDs; blank means none. */
+  /**
+   * Comma separated dataset UUIDs. "none", blank, or a literal "" / '' (as passed by launchers that
+   * don't go through a shell, e.g. Airflow) mean no exclusions.
+   */
   static List<String> parseDatasetKeys(String s) {
-    if (s == null || s.isBlank()) return Collections.emptyList();
+    if (s == null) return Collections.emptyList();
+    String v = s.trim();
+    if (v.isEmpty() || v.equalsIgnoreCase("none") || v.equals("\"\"") || v.equals("''")) {
+      return Collections.emptyList();
+    }
     List<String> keys = new ArrayList<>();
     for (String k : s.split(",")) {
       String t = k.trim();

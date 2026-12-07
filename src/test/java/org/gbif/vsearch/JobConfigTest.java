@@ -108,6 +108,14 @@ class JobConfigTest {
               "--target-table", "t", "--udb", "hdfs:///x.udb", "--exclude-datasets", ""
             });
     assertEquals("TRUE", none.datasetFilterSql());
+    for (String v : new String[] {"none", "NONE", "\"\"", "''"}) {
+      JobConfig c2 =
+          JobConfig.parse(
+              new String[] {
+                "--target-table", "t", "--udb", "hdfs:///x.udb", "--exclude-datasets", v
+              });
+      assertEquals("TRUE", c2.datasetFilterSql(), v);
+    }
 
     assertThrows(
         IllegalArgumentException.class,
