@@ -238,6 +238,14 @@ final class VsearchRunner {
                   + expectedQueries
                   + " were submitted");
         }
+        if (parser.malformedTargets() > 0) {
+          LOG.warn(
+              "Partition {}: {} hits had a target label without the {} expected header fields;"
+                  + " their header columns are null",
+              name,
+              parser.malformedTargets(),
+              TargetHeader.FIELDS.length);
+        }
         return false;
       } catch (IOException e) {
         throw new UncheckedIOException(e);

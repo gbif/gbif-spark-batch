@@ -27,7 +27,31 @@ public class Hit implements Serializable {
     "tihi",
     "udbVersion",
     "vsearchVersion",
-    "runTs"
+    "runTs",
+    // reference FASTA header fields, see TargetHeader
+    "ID",
+    "accessionNumber",
+    "scientificName",
+    "decimalLatitude",
+    "decimalLongitude",
+    "typeStatus",
+    "catalogueNumber",
+    "identifiedBy",
+    "taxonRank",
+    "country",
+    "locality",
+    "basisOfRecord",
+    "higherClassification",
+    "dataset",
+    "targetGene",
+    "domain",
+    "kingdom",
+    "phylum",
+    "class",
+    "order",
+    "family",
+    "genus",
+    "species"
   };
 
   private String nucleotideSequenceID;
@@ -46,8 +70,39 @@ public class Hit implements Serializable {
   private String udbVersion;
   private String vsearchVersion;
   private Timestamp runTs;
+  private String id;
+  private String accessionNumber;
+  private String scientificName;
+  private Double decimalLatitude;
+  private Double decimalLongitude;
+  private String typeStatus;
+  private String catalogueNumber;
+  private String identifiedBy;
+  private String taxonRank;
+  private String country;
+  private String locality;
+  private String basisOfRecord;
+  private String higherClassification;
+  private String dataset;
+  private String targetGene;
+  private String domain;
+  private String kingdom;
+  private String phylum;
+  private String clazz;
+  private String order;
+  private String family;
+  private String genus;
+  private String species;
 
   public Hit() {}
+
+  /**
+   * Bean property holding a column. "class" cannot be a bean property (it clashes with getClass()),
+   * so that column is stored as "class_".
+   */
+  static String beanProperty(String column) {
+    return column.equals("class") ? "class_" : column;
+  }
 
   public String getNucleotideSequenceID() {
     return nucleotideSequenceID;
@@ -175,5 +230,189 @@ public class Hit implements Serializable {
 
   public void setRunTs(Timestamp v) {
     runTs = v;
+  }
+
+  public String getID() {
+    return id;
+  }
+
+  public void setID(String v) {
+    id = v;
+  }
+
+  public String getAccessionNumber() {
+    return accessionNumber;
+  }
+
+  public void setAccessionNumber(String v) {
+    accessionNumber = v;
+  }
+
+  public String getScientificName() {
+    return scientificName;
+  }
+
+  public void setScientificName(String v) {
+    scientificName = v;
+  }
+
+  public Double getDecimalLatitude() {
+    return decimalLatitude;
+  }
+
+  public void setDecimalLatitude(Double v) {
+    decimalLatitude = v;
+  }
+
+  public Double getDecimalLongitude() {
+    return decimalLongitude;
+  }
+
+  public void setDecimalLongitude(Double v) {
+    decimalLongitude = v;
+  }
+
+  public String getTypeStatus() {
+    return typeStatus;
+  }
+
+  public void setTypeStatus(String v) {
+    typeStatus = v;
+  }
+
+  public String getCatalogueNumber() {
+    return catalogueNumber;
+  }
+
+  public void setCatalogueNumber(String v) {
+    catalogueNumber = v;
+  }
+
+  public String getIdentifiedBy() {
+    return identifiedBy;
+  }
+
+  public void setIdentifiedBy(String v) {
+    identifiedBy = v;
+  }
+
+  public String getTaxonRank() {
+    return taxonRank;
+  }
+
+  public void setTaxonRank(String v) {
+    taxonRank = v;
+  }
+
+  public String getCountry() {
+    return country;
+  }
+
+  public void setCountry(String v) {
+    country = v;
+  }
+
+  public String getLocality() {
+    return locality;
+  }
+
+  public void setLocality(String v) {
+    locality = v;
+  }
+
+  public String getBasisOfRecord() {
+    return basisOfRecord;
+  }
+
+  public void setBasisOfRecord(String v) {
+    basisOfRecord = v;
+  }
+
+  public String getHigherClassification() {
+    return higherClassification;
+  }
+
+  public void setHigherClassification(String v) {
+    higherClassification = v;
+  }
+
+  public String getDataset() {
+    return dataset;
+  }
+
+  public void setDataset(String v) {
+    dataset = v;
+  }
+
+  public String getTargetGene() {
+    return targetGene;
+  }
+
+  public void setTargetGene(String v) {
+    targetGene = v;
+  }
+
+  public String getDomain() {
+    return domain;
+  }
+
+  public void setDomain(String v) {
+    domain = v;
+  }
+
+  public String getKingdom() {
+    return kingdom;
+  }
+
+  public void setKingdom(String v) {
+    kingdom = v;
+  }
+
+  public String getPhylum() {
+    return phylum;
+  }
+
+  public void setPhylum(String v) {
+    phylum = v;
+  }
+
+  public String getClass_() {
+    return clazz;
+  }
+
+  public void setClass_(String v) {
+    clazz = v;
+  }
+
+  public String getOrder() {
+    return order;
+  }
+
+  public void setOrder(String v) {
+    order = v;
+  }
+
+  public String getFamily() {
+    return family;
+  }
+
+  public void setFamily(String v) {
+    family = v;
+  }
+
+  public String getGenus() {
+    return genus;
+  }
+
+  public void setGenus(String v) {
+    genus = v;
+  }
+
+  public String getSpecies() {
+    return species;
+  }
+
+  public void setSpecies(String v) {
+    species = v;
   }
 }

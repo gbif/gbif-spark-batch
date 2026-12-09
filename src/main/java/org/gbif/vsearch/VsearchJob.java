@@ -3,6 +3,11 @@ package org.gbif.vsearch;
 import static org.apache.spark.sql.functions.col;
 
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.spark.api.java.JavaRDD;
 import org.apache.spark.resource.ResourceProfile;
 import org.apache.spark.resource.ResourceProfileBuilder;
@@ -48,16 +53,7 @@ public final class VsearchJob {
     SparkSession spark = SparkSession.builder().appName("spark-vsearch").getOrCreate();
     checkExecutorCores(spark, cfg);
 
-    spark.sql(
-        String.format(
-            "CREATE TABLE IF NOT EXISTS %s ("
-                + " nucleotideSequenceID STRING, hitRank INT, target STRING, identity DOUBLE,"
-                + " alnLen INT, mismatches INT, gapOpens INT, qcov DOUBLE, tcov DOUBLE,"
-                + " qilo INT, qihi INT, tilo INT, tihi INT,"
-                + " udbVersion STRING, vsearchVersion STRING, runTs TIMESTAMP)"
-                + " USING iceberg PARTITIONED BY (udbVersion)"
-                + " TBLPROPERTIES ('write.format.default'='parquet')",
-            cfg.targetTable));
+    createOrUpgradeTable(spark, cfg.targetTable);
 
     // One row per ID: the same ID can occur with differently formatted raw sequences, and a
     // repeated ID would reach vsearch twice (failing the per-partition query count check) or be
@@ -110,10 +106,54 @@ public final class VsearchJob {
             .mapPartitions(rows -> VsearchRunner.runPartition(rows, cfg, hadoopConf));
     Dataset<Hit> hits = spark.createDataset(hitRdd.rdd(), Encoders.bean(Hit.class));
 
-    Column[] cols = Arrays.stream(Hit.COLUMNS).map(c -> col(c)).toArray(Column[]::new);
+    Column[] cols =
+        Arrays.stream(Hit.COLUMNS).map(c -> col(Hit.beanProperty(c)).as(c)).toArray(Column[]::new);
     hits.select(cols).writeTo(cfg.targetTable).append();
     LOG.info("Done: appended results for {} sequences to {}", n, cfg.targetTable);
     spark.stop();
+  }
+
+  private static final String BASE_COLUMNS_DDL =
+      "nucleotideSequenceID STRING, hitRank INT, target STRING, identity DOUBLE,"
+          + " alnLen INT, mismatches INT, gapOpens INT, qcov DOUBLE, tcov DOUBLE,"
+          + " qilo INT, qihi INT, tilo INT, tihi INT,"
+          + " udbVersion STRING, vsearchVersion STRING, runTs TIMESTAMP";
+
+  /**
+   * DDL for the reference header columns; names are quoted because "class" and "order" are
+   * reserved.
+   */
+  static String headerColumnsDdl(Collection<String> fields) {
+    return fields.stream()
+        .map(f -> "`" + f + "` " + TargetHeader.sqlType(f))
+        .collect(Collectors.joining(", "));
+  }
+
+  /**
+   * Creates the target table, or adds the reference header columns to one created before they
+   * existed (rows written earlier keep null there).
+   */
+  private static void createOrUpgradeTable(SparkSession spark, String table) {
+    List<String> header = Arrays.asList(TargetHeader.FIELDS);
+    spark.sql(
+        String.format(
+            "CREATE TABLE IF NOT EXISTS %s (%s, %s)"
+                + " USING iceberg PARTITIONED BY (udbVersion)"
+                + " TBLPROPERTIES ('write.format.default'='parquet')",
+            table, BASE_COLUMNS_DDL, headerColumnsDdl(header)));
+
+    Set<String> existing =
+        Arrays.stream(spark.table(table).schema().fieldNames())
+            .map(n -> n.toLowerCase(Locale.ROOT))
+            .collect(Collectors.toSet());
+    List<String> missing =
+        header.stream()
+            .filter(f -> !existing.contains(f.toLowerCase(Locale.ROOT)))
+            .collect(Collectors.toList());
+    if (!missing.isEmpty()) {
+      LOG.info("Adding columns {} to {}", missing, table);
+      spark.sql(String.format("ALTER TABLE %s ADD COLUMNS (%s)", table, headerColumnsDdl(missing)));
+    }
   }
 
   /**

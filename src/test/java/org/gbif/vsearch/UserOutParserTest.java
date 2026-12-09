@@ -35,6 +35,19 @@ class UserOutParserTest {
     assertEquals(1, b1.getHitRank());
     assertEquals(2, a2.getHitRank());
     assertEquals(2, p.queriesSeen());
+    assertNull(a1.getKingdom()); // not in the reference header format
+    assertEquals(3, p.malformedTargets());
+  }
+
+  @Test
+  void splitsReferenceHeader() {
+    UserOutParser p = new UserOutParser("udb1", "v", ts);
+    Hit h =
+        p.parse(
+            "q1\t" + TargetHeaderTest.LABEL + "\t99.0\t250\t1\t0\t100.0\t100.0\t1\t250\t1\t250");
+    assertEquals(TargetHeaderTest.LABEL, h.getTarget());
+    assertEquals("Amanita muscaria", h.getSpecies());
+    assertEquals(0, p.malformedTargets());
   }
 
   @Test

@@ -23,6 +23,7 @@ final class UserOutParser {
   private final String vsearchVersion;
   private final Timestamp runTs;
   private final Map<String, Integer> hitsPerQuery = new HashMap<>();
+  private long malformedTargets;
 
   UserOutParser(String udbVersion, String vsearchVersion, Timestamp runTs) {
     this.udbVersion = udbVersion;
@@ -49,6 +50,9 @@ final class UserOutParser {
     }
     h.setHitRank(rank);
     h.setTarget(f[1]);
+    if (!TargetHeader.apply(f[1], h)) {
+      malformedTargets++;
+    }
     h.setIdentity(Double.parseDouble(f[2]));
     h.setAlnLen(Integer.parseInt(f[3]));
     h.setMismatches(Integer.parseInt(f[4]));
@@ -60,6 +64,11 @@ final class UserOutParser {
     h.setTilo(Integer.parseInt(f[10]));
     h.setTihi(Integer.parseInt(f[11]));
     return h;
+  }
+
+  /** Hits whose target label did not split into the expected header fields. */
+  long malformedTargets() {
+    return malformedTargets;
   }
 
   /**

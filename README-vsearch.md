@@ -53,6 +53,10 @@ plus headroom (roughly 30GB for the 20GB UDB). The pod memory limit must cover h
 | target | reference label from the UDB; null when no hit |
 | identity, alnLen, mismatches, gapOpens, qcov, tcov, qilo, qihi, tilo, tihi | vsearch userfields `id, alnlen, mism, opens, qcov, tcov, qilo, qihi, tilo, tihi` |
 | udbVersion, vsearchVersion, runTs | provenance |
+| ID, accessionNumber, scientificName, decimalLatitude, decimalLongitude, typeStatus, catalogueNumber, identifiedBy, taxonRank, country, locality, basisOfRecord, higherClassification, dataset, targetGene, domain, kingdom, phylum, class, order, family, genus, species | `target` split on `\|` into the [reference header fields](https://github.com/gbif/sequence-annotation-db-build#header-format). Coordinates are DOUBLE, the rest STRING; empty values are null. All null when no hit, or when the label does not have exactly 23 fields (logged per partition). `class` and `order` are reserved words: quote them with backticks in SQL |
+
+The job adds any missing header columns to an existing table; rows written before that keep null there. To
+fill them, use `split(target, '\\|')` in an `UPDATE`, or rerun with a new `--udb-version`.
 
 Every submitted sequence appears at least once (`--output_no_hits`); each task checks this and fails if
 not, so a partial vsearch run cannot be committed.
