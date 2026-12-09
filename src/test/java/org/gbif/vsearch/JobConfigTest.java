@@ -1,6 +1,7 @@
 package org.gbif.vsearch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
@@ -39,6 +40,25 @@ class JobConfigTest {
             "--maxhits",
             "100"),
         c.vsearchArgs);
+    assertEquals(4.0, c.maxIdentityDrop);
+  }
+
+  @Test
+  void maxIdentityDrop() {
+    String[] base = {"--target-table", "t", "--udb", "hdfs:///x.udb", "--max-identity-drop"};
+    assertEquals(2.0, JobConfig.parse(with(base, "2")).maxIdentityDrop);
+    assertEquals(0.5, JobConfig.parse(with(base, " 0.5 ")).maxIdentityDrop);
+    assertNull(JobConfig.parse(with(base, "none")).maxIdentityDrop);
+    assertNull(JobConfig.parse(with(base, "NONE")).maxIdentityDrop);
+    for (String bad : new String[] {"-1", "101", "abc", "", "NaN"}) {
+      assertThrows(IllegalArgumentException.class, () -> JobConfig.parse(with(base, bad)), bad);
+    }
+  }
+
+  private static String[] with(String[] base, String last) {
+    String[] a = java.util.Arrays.copyOf(base, base.length + 1);
+    a[base.length] = last;
+    return a;
   }
 
   @Test

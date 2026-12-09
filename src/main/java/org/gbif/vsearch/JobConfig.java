@@ -26,6 +26,12 @@ public final class JobConfig implements Serializable {
       Set.of(
           "--usearch_global", "--db", "--threads", "--userout", "--userfields", "--output_no_hits");
 
+  /**
+   * Hits whose identity is more than this many percentage points below the query's best hit are
+   * dropped before writing.
+   */
+  static final double DEFAULT_MAX_IDENTITY_DROP = 4.0;
+
   // BOL dataset
   static final String DEFAULT_EXCLUDE_DATASETS = "040c5662-da76-4782-a48e-cdea1892d14c";
 
@@ -37,6 +43,7 @@ public final class JobConfig implements Serializable {
   int partitions = 16;
   int threads = 24;
   List<String> vsearchArgs = split(DEFAULT_VSEARCH_ARGS);
+  Double maxIdentityDrop = DEFAULT_MAX_IDENTITY_DROP; // null = keep every hit vsearch reports
   String localDir; // null = resolve on the executor
   long limit = -1; // > 0 for trial runs
   Timestamp runTs = new Timestamp(System.currentTimeMillis());
@@ -63,6 +70,9 @@ public final class JobConfig implements Serializable {
     if (m.containsKey("--exclude-datasets")) {
       c.excludeDatasets = parseDatasetKeys(m.get("--exclude-datasets"));
     }
+    if (m.containsKey("--max-identity-drop")) {
+      c.maxIdentityDrop = parseIdentityDrop(m.get("--max-identity-drop"));
+    }
     c.localDir = m.get("--local-dir");
     c.limit = Long.parseLong(m.getOrDefault("--limit", "-1"));
     if (m.containsKey("--vsearch-args")) {
@@ -86,7 +96,8 @@ public final class JobConfig implements Serializable {
             "--threads",
             "--local-dir",
             "--limit",
-            "--vsearch-args");
+            "--vsearch-args",
+            "--max-identity-drop");
     for (String k : m.keySet()) {
       if (!known.contains(k)) throw new IllegalArgumentException("Unknown argument " + k);
     }
@@ -127,6 +138,23 @@ public final class JobConfig implements Serializable {
     return keys;
   }
 
+  /** Percentage points (e.g. "4" or "2.5"); "none" keeps all hits. */
+  static Double parseIdentityDrop(String s) {
+    String v = s == null ? "" : s.trim();
+    if (v.equalsIgnoreCase("none")) return null;
+    double d;
+    try {
+      d = Double.parseDouble(v);
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException(
+          "--max-identity-drop must be a number of percentage points or 'none': " + s, e);
+    }
+    if (!(d >= 0 && d <= 100)) {
+      throw new IllegalArgumentException("--max-identity-drop must be between 0 and 100: " + s);
+    }
+    return d;
+  }
+
   /** Called on the executor: Spark on K8s sets SPARK_LOCAL_DIRS to the pod's scratch volume(s). */
   Path resolveLocalDir() {
     if (localDir != null) return Paths.get(localDir);
@@ -165,6 +193,8 @@ public final class JobConfig implements Serializable {
         + threads
         + ", vsearchArgs="
         + vsearchArgs
+        + ", maxIdentityDrop="
+        + maxIdentityDrop
         + ", localDir="
         + localDir
         + ", limit="

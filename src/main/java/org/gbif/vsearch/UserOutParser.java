@@ -1,5 +1,10 @@
 package org.gbif.vsearch;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.util.HashMap;
 import java.util.Map;
@@ -62,5 +67,27 @@ final class UserOutParser {
    */
   int queriesSeen() {
     return hitsPerQuery.size();
+  }
+
+  /**
+   * Best (highest) identity per query in a --userout file. Queries with no hit are absent. Used to
+   * drop hits far below a query's best without assuming vsearch's output order.
+   */
+  static Map<String, Double> bestIdentities(Path userout) throws IOException {
+    Map<String, Double> best = new HashMap<>();
+    try (BufferedReader r = Files.newBufferedReader(userout, StandardCharsets.UTF_8)) {
+      String line;
+      while ((line = r.readLine()) != null) {
+        if (line.isEmpty()) continue;
+        int t1 = line.indexOf('\t');
+        int t2 = t1 < 0 ? -1 : line.indexOf('\t', t1 + 1);
+        int t3 = t2 < 0 ? -1 : line.indexOf('\t', t2 + 1);
+        if (t3 < 0) continue; // malformed: the parser reports it on the second pass
+        if (line.startsWith("*\t", t1 + 1)) continue; // no hit
+        best.merge(
+            line.substring(0, t1), Double.parseDouble(line.substring(t2 + 1, t3)), Math::max);
+      }
+    }
+    return best;
   }
 }

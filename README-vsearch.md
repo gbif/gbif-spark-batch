@@ -49,7 +49,7 @@ plus headroom (roughly 30GB for the 20GB UDB). The pod memory limit must cover h
 | column | notes |
 |---|---|
 | nucleotideSequenceID | from the source table |
-| hitRank | 1..maxhits in vsearch's reported order; null when no hit |
+| hitRank | 1..maxhits in vsearch's reported order, before `--max-identity-drop` filtering (so kept ranks may have gaps); null when no hit |
 | target | reference label from the UDB; null when no hit |
 | identity, alnLen, mismatches, gapOpens, qcov, tcov, qilo, qihi, tilo, tihi | vsearch userfields `id, alnlen, mism, opens, qcov, tcov, qilo, qihi, tilo, tihi` |
 | udbVersion, vsearchVersion, runTs | provenance |
@@ -63,11 +63,12 @@ not, so a partial vsearch run cannot be committed.
 |---|---|
 | `--target-table` | required |
 | `--udb` | required, HDFS path to the `.udb` |
-| `--udb-version` | UDB file name. Put a date/version in it: reruns skip sequences already done for this value, so use a new value whenever the UDB, `--vsearch-args` or vsearch version change |
+| `--udb-version` | UDB file name. Put a date/version in it: reruns skip sequences already done for this value, so use a new value whenever the UDB, `--vsearch-args`, `--max-identity-drop` or vsearch version change |
 | `--source-table` | `iceberg.test.occurrence_dna_derived_data` |
 | `--exclude-datasets` | `040c5662-da76-4782-a48e-cdea1892d14c`. Comma separated dataset keys to skip; `none` excludes none (an empty value also works from a shell, but not from Airflow). Rows with a null `datasetKey` are always kept |
 | `--partitions` | 16 |
 | `--threads` | 24 |
 | `--vsearch-args` | `--id 0.9 --query_cov 0.5 --n_mismatch --maxaccepts 1000 --maxrejects 1000 --maxhits 100` |
+| `--max-identity-drop` | `4`. Drop hits whose identity is more than this many percentage points below the best hit for the same sequence (e.g. best 99.2 keeps hits ≥ 95.2). `none` keeps every hit vsearch reports. Applied per partition on the executor, before writing |
 | `--local-dir` | first entry of `SPARK_LOCAL_DIRS` on the executor |
 | `--limit` | none |

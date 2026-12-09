@@ -12,6 +12,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -133,6 +134,12 @@ final class VsearchRunner {
         (System.currentTimeMillis() - start) / 60000,
         sizeMb(out));
 
+    // vsearch writes hits from several threads, so find each query's best identity in a first pass
+    // over the local file rather than relying on output order. One entry per query in the
+    // partition.
+    Map<String, Double> best =
+        cfg.maxIdentityDrop == null ? null : UserOutParser.bestIdentities(out);
+
     UserOutParser parser = new UserOutParser(cfg.udbVersion, vsearchVersion, cfg.runTs);
     BufferedReader reader = Files.newBufferedReader(out, StandardCharsets.UTF_8);
     if (tc != null) {
@@ -140,7 +147,7 @@ final class VsearchRunner {
       // dir is deleted
       tc.addTaskCompletionListener((TaskCompletionListener) ctx -> closeQuietly(reader));
     }
-    return new HitIterator(reader, parser, nQueries, name);
+    return new HitIterator(reader, parser, nQueries, name, best, cfg.maxIdentityDrop);
   }
 
   private static long writeFasta(Iterator<Row> rows, Path fasta) throws IOException {
@@ -170,20 +177,39 @@ final class VsearchRunner {
     return n;
   }
 
-  /** Streams parsed hits and verifies that every input sequence appears in the output. */
+  /**
+   * Streams parsed hits, dropping those more than maxIdentityDrop points below their query's best
+   * (when best != null), and verifies that every input sequence appears in the output.
+   */
   private static final class HitIterator implements Iterator<Hit> {
     private final BufferedReader reader;
     private final UserOutParser parser;
     private final long expectedQueries;
     private final String name;
-    private String next;
+    private final Map<String, Double> best;
+    private final double maxDrop;
+    private Hit next;
     private boolean done;
 
-    HitIterator(BufferedReader reader, UserOutParser parser, long expectedQueries, String name) {
+    HitIterator(
+        BufferedReader reader,
+        UserOutParser parser,
+        long expectedQueries,
+        String name,
+        Map<String, Double> best,
+        Double maxDrop) {
       this.reader = reader;
       this.parser = parser;
       this.expectedQueries = expectedQueries;
       this.name = name;
+      this.best = best;
+      this.maxDrop = maxDrop == null ? 0 : maxDrop;
+    }
+
+    private boolean keep(Hit h) {
+      if (best == null || h.getIdentity() == null) return true; // filtering off, or a no-hit row
+      // small tolerance: identities are printed with one decimal, so 97.3 - 4.0 must keep 93.3
+      return h.getIdentity() >= best.get(h.getNucleotideSequenceID()) - maxDrop - 1e-9;
     }
 
     @Override
@@ -192,26 +218,27 @@ final class VsearchRunner {
       if (done) return false;
       try {
         String line;
-        do {
-          line = reader.readLine();
-        } while (line != null && line.isEmpty());
-        if (line == null) {
-          done = true;
-          reader.close();
-          if (parser.queriesSeen() != expectedQueries) {
-            throw new IllegalStateException(
-                "Partition "
-                    + name
-                    + ": vsearch reported "
-                    + parser.queriesSeen()
-                    + " queries but "
-                    + expectedQueries
-                    + " were submitted");
+        while ((line = reader.readLine()) != null) {
+          if (line.isEmpty()) continue;
+          Hit h = parser.parse(line); // parse every line so queriesSeen() counts all queries
+          if (keep(h)) {
+            next = h;
+            return true;
           }
-          return false;
         }
-        next = line;
-        return true;
+        done = true;
+        reader.close();
+        if (parser.queriesSeen() != expectedQueries) {
+          throw new IllegalStateException(
+              "Partition "
+                  + name
+                  + ": vsearch reported "
+                  + parser.queriesSeen()
+                  + " queries but "
+                  + expectedQueries
+                  + " were submitted");
+        }
+        return false;
       } catch (IOException e) {
         throw new UncheckedIOException(e);
       }
@@ -220,9 +247,9 @@ final class VsearchRunner {
     @Override
     public Hit next() {
       if (!hasNext()) throw new NoSuchElementException();
-      String line = next;
+      Hit h = next;
       next = null;
-      return parser.parse(line);
+      return h;
     }
   }
 

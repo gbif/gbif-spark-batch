@@ -30,6 +30,8 @@ import org.slf4j.LoggerFactory;
  * --partitions    default 16
  * --threads       default 24 (should equal spark.executor.cores)
  * --vsearch-args  default "--id 0.9 --query_cov 0.5 --n_mismatch --maxaccepts 1000 --maxrejects 1000 --maxhits 100"
+ * --max-identity-drop  default 4: drop hits more than this many identity percentage points below
+ *                 the query's best hit; "none" keeps all
  * --local-dir     default first entry of SPARK_LOCAL_DIRS on the executor
  * --limit         process only N sequences (trial runs)
  * </pre>

@@ -4,8 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Timestamp;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class UserOutParserTest {
   private final Timestamp ts = new Timestamp(0);
@@ -48,5 +52,21 @@ class UserOutParserTest {
   void rejectsMalformedLine() {
     UserOutParser p = new UserOutParser("udb1", "v", ts);
     assertThrows(IllegalStateException.class, () -> p.parse("q1\tref\t100.0"));
+  }
+
+  @Test
+  void bestIdentitiesPerQuery(@TempDir Path dir) throws Exception {
+    Path f = dir.resolve("hits.tsv");
+    Files.writeString(
+        f,
+        String.join(
+            "\n",
+            "q1\tr1\t95.0\t250\t0\t0\t100.0\t100.0\t1\t250\t1\t250",
+            "q2\tr2\t91.5\t250\t0\t0\t100.0\t100.0\t1\t250\t1\t250",
+            "q1\tr3\t99.2\t250\t0\t0\t100.0\t100.0\t1\t250\t1\t250",
+            "",
+            "q3\t*\t0.0\t0\t0\t0\t0.0\t0.0\t0\t0\t0\t0",
+            ""));
+    assertEquals(Map.of("q1", 99.2, "q2", 91.5), UserOutParser.bestIdentities(f));
   }
 }
